@@ -1,0 +1,131 @@
+name: Build and release CodeSnap.exe
+
+# Every push (and merge) to main tests the app, builds a single self-contained
+# CodeSnap.exe and publishes it as a new GitHub Release.
+# Pushes to other branches and pull requests only build and test.
+#
+# Version: MAJOR.MINOR come from <Version> in src/CodeSnap/CodeSnap.csproj;
+# PATCH is this workflow's run number (v1.0.1, v1.0.2, ...).
+# Bump MAJOR or MINOR in the .csproj by hand for a bigger release.
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Test decoder
+        run: dotnet test tests/CodeSnap.Tests/CodeSnap.Tests.csproj -c Release
+
+      - name: Set version
+        id: version
+        shell: bash
+        run: |
+          base=$(sed -n 's:.*<Version>\([0-9]*\.[0-9]*\)\..*</Version>.*:\1:p' src/CodeSnap/CodeSnap.csproj)
+          version="$base.${{ github.run_number }}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building version $version"
+
+      - name: Publish CodeSnap.exe
+        run: dotnet publish src/CodeSnap/CodeSnap.csproj -c Release -o publish -p:Version=${{ steps.version.outputs.version }}
+
+      - name: Smoke test - decode sample images with the built exe
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath publish\CodeSnap.exe -ArgumentList '--decode', 'samples\all-three.png' `
+            -Wait -PassThru -NoNewWindow -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+          $out = Get-Content out.txt -Encoding utf8 -Raw
+          Write-Host "Exit code: $($p.ExitCode)"
+          Write-Host $out
+          Get-Content err.txt
+          if ($p.ExitCode -ne 0) { throw "Decoding failed with exit code $($p.ExitCode)" }
+          foreach ($expected in @(
+              "QR Code`thttps://github.com/vazcooez/qr-app",
+              "PDF417`tANSI 636000090002DL00410278ZV03190008DLDAQT64235789",
+              "Code 128`tCODESNAP-128")) {
+            if (-not $out.Contains($expected)) { throw "Missing: $expected" }
+          }
+
+      - name: Smoke test - start the window
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath publish\CodeSnap.exe -ArgumentList 'samples\all-three.png' -PassThru
+          Start-Sleep -Seconds 12
+          $app.Refresh()
+          if ($app.HasExited) { throw "CodeSnap exited early with code $($app.ExitCode)" }
+          Write-Host "Window title: '$($app.MainWindowTitle)'"
+          # Screenshot for the build artifacts.
+          Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+          $bmp.Save("$PWD\screenshot.png")
+          Stop-Process -Id $app.Id
+
+      - name: Checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash publish\CodeSnap.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  CodeSnap.exe" | Out-File -Encoding ascii publish\CodeSnap.exe.sha256
+          Write-Host "SHA-256: $hash"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CodeSnap-${{ steps.version.outputs.version }}
+          path: |
+            publish/CodeSnap.exe
+            publish/CodeSnap.exe.sha256
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-test-screenshot
+          path: screenshot.png
+          if-no-files-found: ignore
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: CodeSnap-${{ needs.build.outputs.version }}
+          path: dist
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          gh release create "v$VERSION" dist/CodeSnap.exe dist/CodeSnap.exe.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "CodeSnap v$VERSION" \
+            --generate-notes \
+            --notes "Download **CodeSnap.exe** below and run it. No installation or .NET needed (Windows 10/11, 64-bit).
+
+          Windows SmartScreen may warn because the exe is not code-signed: click **More info → Run anyway**."

@@ -1,0 +1,36 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{77F29AB8-BF91-4781-872E-8DCD9E085F16}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CodeSnap.Core", "src\CodeSnap.Core\CodeSnap.Core.csproj", "{3D3B9652-406C-443E-B57F-BFC76DAF7DD9}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{C54757A3-1083-4D60-B1D3-7898743ABF84}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CodeSnap.Tests", "tests\CodeSnap.Tests\CodeSnap.Tests.csproj", "{B6FA099E-B72F-4780-AB1A-2A3092B0AAB0}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{3D3B9652-406C-443E-B57F-BFC76DAF7DD9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3D3B9652-406C-443E-B57F-BFC76DAF7DD9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3D3B9652-406C-443E-B57F-BFC76DAF7DD9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3D3B9652-406C-443E-B57F-BFC76DAF7DD9}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B6FA099E-B72F-4780-AB1A-2A3092B0AAB0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B6FA099E-B72F-4780-AB1A-2A3092B0AAB0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B6FA099E-B72F-4780-AB1A-2A3092B0AAB0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B6FA099E-B72F-4780-AB1A-2A3092B0AAB0}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{3D3B9652-406C-443E-B57F-BFC76DAF7DD9} = {77F29AB8-BF91-4781-872E-8DCD9E085F16}
+		{B6FA099E-B72F-4780-AB1A-2A3092B0AAB0} = {C54757A3-1083-4D60-B1D3-7898743ABF84}
+	EndGlobalSection
+EndGlobal
