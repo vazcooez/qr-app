@@ -9,7 +9,8 @@ internal static class Program
     private static int Main(string[] args)
     {
         // Command-line mode: CodeSnap.exe --decode image.png [more.png ...]
-        // Prints "Format<TAB>Text" per code. Exit code 0 = found, 1 = none, 2 = error.
+        // Prints "Format<TAB>Text" per code (plus readable fields for licenses/ID cards).
+        // Exit code 0 = found, 1 = none, 2 = error.
         if (args.Length > 0 && args[0] == "--decode") return DecodeFiles(args.Skip(1));
 
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
@@ -46,6 +47,12 @@ internal static class Program
                         foreach (var code in ImageInput.DecodeAsync(page).GetAwaiter().GetResult())
                         {
                             Console.WriteLine($"{code.Format}\t{code.Text}");
+                            if (code.Id is { } id)
+                            {
+                                // Readable fields of a driver's license / ID card, indented under the raw line.
+                                Console.WriteLine($"  {id.Title}{(id.IsExpired ? " (EXPIRED)" : "")}");
+                                foreach (var f in id.Fields) Console.WriteLine($"  {f.Section} | {f.Label}: {f.Value}");
+                            }
                             found++;
                         }
                     }

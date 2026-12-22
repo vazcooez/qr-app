@@ -12,6 +12,12 @@ public readonly record struct CodePoint(float X, float Y);
 /// <param name="Points">Corner/finder points in the source image's pixel coordinates (may be empty).</param>
 public sealed record DecodedCode(string Format, string Text, IReadOnlyList<CodePoint> Points)
 {
+    /// <summary>Set when the code is the PDF417 of a US/Canadian driver's license or ID card.</summary>
+    public IdDocument? Id { get; init; }
+
+    /// <summary>"PDF417", or "PDF417 · Virginia Driver's License" for an ID document.</summary>
+    public string Description => Id == null ? Format : $"{Format} · {Id.Title}";
+
     public bool IsLink =>
         Uri.TryCreate(Text.Trim(), UriKind.Absolute, out var uri) &&
         (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
@@ -105,7 +111,10 @@ public static class CodeDecoder
                 .Where(p => p != null)
                 .Select(p => new CodePoint(p.X / scale, p.Y / scale))
                 .ToList();
-            list.Add(new DecodedCode(FormatName(r.BarcodeFormat), r.Text, points));
+            list.Add(new DecodedCode(FormatName(r.BarcodeFormat), r.Text, points)
+            {
+                Id = r.BarcodeFormat == BarcodeFormat.PDF_417 ? AamvaParser.TryParse(r.Text) : null,
+            });
         }
 
         // Reading order: top to bottom, then left to right.

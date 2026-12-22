@@ -13,6 +13,18 @@ Every code found is listed with its type and content and boxed on the image. If 
 one in the list or on the image. **Copy** (or double-click) copies the text. **Open link** opens URLs.
 **Auto-copy result** puts the text on the clipboard as soon as a code is found.
 
+**Driver's licenses and ID cards.** When a PDF417 is the barcode on the back of a US or Canadian
+driver's license or ID card (the AAMVA standard, all versions 2000 to 2020), CodeSnap says which it is,
+for example *Virginia Driver's License* or *New York State ID Card*, and shows a **Details** tab with
+readable fields in groups:
+
+- **Document:** number, expiry (flags expired cards), issue date, class, restrictions, endorsements, REAL ID status
+- **Person:** name, date of birth with age, sex, eye and hair colour, height (ft/in and cm), weight, organ donor, veteran, under-21 date
+- **Address:** street, city, state or province, ZIP or postal code
+- **Other:** anything else on the card, including state-specific fields
+
+The **Raw text** tab still shows the exact barcode content. **Copy details** copies the readable version.
+
 Supported symbologies: QR Code, PDF417, Data Matrix, Aztec, Code 128, Code 39, Code 93, Codabar,
 EAN-13, EAN-8, UPC-A, UPC-E, ITF, GS1 DataBar (and Expanded). Image files: PNG, JPEG, BMP, GIF,
 TIFF (every page of multi-page TIFFs), ICO.
@@ -29,7 +41,8 @@ warn the first time: click **More info → Run anyway**.
 CodeSnap.exe --decode picture.png [more.png ...]
 ```
 
-Prints one `Type<TAB>Text` line per code. Exit code: 0 if at least one code was found, 1 if none were, 2 on error.
+Prints one `Type<TAB>Text` line per code. For a license or ID card it also prints the readable fields,
+indented, one per line. Exit code: 0 if at least one code was found, 1 if none were, 2 on error.
 
 ## Releases
 
@@ -54,4 +67,5 @@ dotnet publish src/CodeSnap -c Release -o publish   # build publish/CodeSnap.exe
 | `src/CodeSnap.Core` | Decoding (ZXing.Net), platform-independent: retries with a second binarizer, inverted colours, and enlargement for tiny screen captures |
 | `src/CodeSnap` | WinForms app: main window, region-capture overlay, clipboard/file loading, global hotkey |
 | `tests/CodeSnap.Tests` | Decoder tests for every symbology, several codes per image, tiny, inverted and transparent images |
-| `samples/` | Test images (also used by the release smoke test) |
+| `src/CodeSnap.Core/Aamva*.cs` | Driver's license / ID card (AAMVA) parser and code tables |
+| `samples/` | Test images, including a license barcode with fictional data (also used by the release smoke test) |

@@ -65,14 +65,41 @@ jobs:
             if (-not $out.Contains($expected)) { throw "Missing: $expected" }
           }
 
-      - name: Smoke test - start the window
+      - name: Smoke test - read a driver's license barcode
         shell: pwsh
         run: |
-          $app = Start-Process -FilePath publish\CodeSnap.exe -ArgumentList 'samples\all-three.png' -PassThru
+          $p = Start-Process -FilePath publish\CodeSnap.exe -ArgumentList '--decode', 'samples\sample-license-pdf417.png' `
+            -Wait -PassThru -NoNewWindow -RedirectStandardOutput lic.txt -RedirectStandardError licerr.txt
+          $out = Get-Content lic.txt -Encoding utf8 -Raw
+          Write-Host $out
+          Get-Content licerr.txt
+          if ($p.ExitCode -ne 0) { throw "Decoding failed with exit code $($p.ExitCode)" }
+          foreach ($expected in @(
+              "  Virginia Driver's License",
+              "Person | Full name: Jane Quinn Sample",
+              "Person | Date of birth: Jan 15, 1990",
+              "Document | License number: T64235789",
+              "Address | ZIP code: 23219")) {
+            if (-not $out.Contains($expected)) { throw "Missing: $expected" }
+          }
+
+      - name: Smoke test - start the window
+        shell: powershell
+        run: |
+          $app = Start-Process -FilePath publish\CodeSnap.exe -ArgumentList 'samples\sample-license-pdf417.png' -PassThru
           Start-Sleep -Seconds 12
           $app.Refresh()
           if ($app.HasExited) { throw "CodeSnap exited early with code $($app.ExitCode)" }
           Write-Host "Window title: '$($app.MainWindowTitle)'"
+          # Read the window's controls through UI Automation: the license details must be on screen.
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          $root = [System.Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+          $all = $root.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+          $names = @($all | ForEach-Object { $_.Current.Name } | Where-Object { $_ })
+          Write-Host ("Visible text: " + ($names -join ' | '))
+          foreach ($expected in @("Virginia Driver's License", "Details", "Raw text", "Date of birth", "Copy details")) {
+            if (-not ($names -contains $expected)) { throw "Not shown in the window: $expected" }
+          }
           # Screenshot for the build artifacts.
           Add-Type -AssemblyName System.Drawing, System.Windows.Forms
           $b = [System.Windows.Forms.SystemInformation]::VirtualScreen

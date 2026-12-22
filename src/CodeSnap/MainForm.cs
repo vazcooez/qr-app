@@ -21,6 +21,12 @@ internal sealed class MainForm : Form
     private readonly TextBox _content = new();
     private readonly Button _copyButton = new();
     private readonly Button _openButton = new();
+    private readonly Button _copyDetailsButton = new();
+    private readonly TabControl _tabs = new();
+    private readonly TabPage _detailsPage = new("Details");
+    private readonly TabPage _rawPage = new("Raw text");
+    private readonly ListView _details = new();
+    private readonly Label _idTitle = new();
     private readonly ToolStripButton _autoCopy = new();
     private readonly ToolStripStatusLabel _status = new();
     private readonly string? _startupFile;
@@ -89,11 +95,11 @@ internal sealed class MainForm : Form
         _list.MultiSelect = false;
         _list.HeaderStyle = ColumnHeaderStyle.Nonclickable;
         _list.Columns.Add("#", 36);
-        _list.Columns.Add("Type", 100);
-        _list.Columns.Add("Content", 260);
+        _list.Columns.Add("Type", 190);
+        _list.Columns.Add("Content", 200);
         _list.SelectedIndexChanged += (_, _) => OnSelectionChanged();
         _list.DoubleClick += (_, _) => CopySelected();
-        _list.Resize += (_, _) => _list.Columns[2].Width = Math.Max(120, _list.ClientSize.Width - 36 - 100 - 4);
+        _list.Resize += (_, _) => _list.Columns[2].Width = Math.Max(120, _list.ClientSize.Width - 36 - 190 - 4);
         var menu = new ContextMenuStrip();
         menu.Items.Add("Copy", null, (_, _) => CopySelected());
         menu.Items.Add("Copy all", null, (_, _) => CopyAll());
@@ -106,7 +112,39 @@ internal sealed class MainForm : Form
         _content.ScrollBars = ScrollBars.Vertical;
         _content.Font = new Font("Consolas", 10f);
 
-        _copyButton.Text = "Copy";
+        // Details tab: readable fields of driver's licenses and ID cards (AAMVA PDF417).
+        _idTitle.Dock = DockStyle.Top;
+        _idTitle.AutoSize = false;
+        _idTitle.Height = LogicalToDeviceUnits(30);
+        _idTitle.TextAlign = ContentAlignment.MiddleLeft;
+        _idTitle.Font = new Font("Segoe UI Semibold", 11f);
+        _idTitle.Padding = new Padding(4, 0, 0, 0);
+        _details.Dock = DockStyle.Fill;
+        _details.View = View.Details;
+        _details.FullRowSelect = true;
+        _details.HeaderStyle = ColumnHeaderStyle.Nonclickable;
+        _details.ShowGroups = true;
+        _details.ShowItemToolTips = true;
+        _details.Columns.Add("Field", 170);
+        _details.Columns.Add("Value", 300);
+        _details.Resize += (_, _) => _details.Columns[1].Width = Math.Max(120, _details.ClientSize.Width - _details.Columns[0].Width - 4);
+        _details.DoubleClick += (_, _) => CopyDetailValue();
+        var detailsMenu = new ContextMenuStrip();
+        detailsMenu.Items.Add("Copy value", null, (_, _) => CopyDetailValue());
+        detailsMenu.Items.Add("Copy all details", null, (_, _) => CopyDetails());
+        _details.ContextMenuStrip = detailsMenu;
+        _detailsPage.Controls.Add(_details);
+        _detailsPage.Controls.Add(_idTitle);
+        _rawPage.Controls.Add(_content);
+        _tabs.Dock = DockStyle.Fill;
+        _tabs.TabPages.Add(_rawPage);
+
+        _copyDetailsButton.Text = "Copy details";
+        _copyDetailsButton.AutoSize = true;
+        _copyDetailsButton.Visible = false;
+        _copyDetailsButton.Click += (_, _) => CopyDetails();
+
+        _copyButton.Text = "Copy text";
         _copyButton.AutoSize = true;
         _copyButton.Click += (_, _) => CopySelected();
         _openButton.Text = "Open link";
@@ -115,6 +153,7 @@ internal sealed class MainForm : Form
 
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false };
         buttons.Controls.Add(_copyButton);
+        buttons.Controls.Add(_copyDetailsButton);
         buttons.Controls.Add(_openButton);
 
         var right = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(4, 8, 8, 8) };
@@ -126,7 +165,7 @@ internal sealed class MainForm : Form
         right.Controls.Add(Caption("Codes found"), 0, 0);
         right.Controls.Add(_list, 0, 1);
         right.Controls.Add(Caption("Content"), 0, 2);
-        right.Controls.Add(_content, 0, 3);
+        right.Controls.Add(_tabs, 0, 3);
         right.Controls.Add(buttons, 0, 4);
 
         var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, FixedPanel = FixedPanel.Panel2 };
@@ -350,7 +389,9 @@ internal sealed class MainForm : Form
             SetStatus($"{source} ({size}{pagesNote}): no code found. Try a sharper image or select just the code.");
             return;
         }
-        SetStatus($"{source} ({size}{pagesNote}): found {codes.Count} code{(codes.Count == 1 ? "" : "s")}.");
+        var ids = codes.Where(c => c.Id != null).Select(c => c.Id!.IsExpired ? c.Id.Title + " (EXPIRED)" : c.Id.Title).ToList();
+        SetStatus($"{source} ({size}{pagesNote}): found {codes.Count} code{(codes.Count == 1 ? "" : "s")}." +
+                  (ids.Count > 0 ? " " + string.Join(", ", ids) + "." : ""));
         if (_autoCopy.Checked)
         {
             CopyText(string.Join(Environment.NewLine, codes.Select(c => c.Text)), quiet: true);
@@ -367,8 +408,10 @@ internal sealed class MainForm : Form
         {
             var c = _codes[i];
             var num = multiPage ? $"{i + 1} (p{_pageOf[i]})" : (i + 1).ToString();
-            var oneLine = c.Text.Replace("\r", " ").Replace("\n", " ");
-            _list.Items.Add(new ListViewItem([num, c.Format, oneLine]));
+            var summary = c.Id is { } id
+                ? string.Join(" · ", new[] { id.FullName, id.Elements.GetValueOrDefault("DAQ") }.Where(x => !string.IsNullOrEmpty(x)))
+                : new string(c.Text.Select(ch => char.IsControl(ch) ? ' ' : ch).ToArray());
+            _list.Items.Add(new ListViewItem([num, c.Description, summary]));
         }
         _list.EndUpdate();
         if (_codes.Count > 0) SelectCode(0);
@@ -392,9 +435,66 @@ internal sealed class MainForm : Form
         int index = code == null ? -1 : _list.SelectedIndices[0];
         // The preview only shows page 1, so only its codes can be highlighted.
         _preview.Selected = index >= 0 && _pageOf[index] == 1 ? index : -1;
-        _content.Text = code == null ? "" : code.Text.Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
+        _content.Text = code == null ? "" : DisplayText(code.Text);
+        ShowIdDetails(code?.Id);
         _copyButton.Enabled = code != null;
         _openButton.Enabled = code?.IsLink == true;
+    }
+
+    /// <summary>Shows line breaks as line breaks and other control characters as visible markers.</summary>
+    private static string DisplayText(string text)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var ch in text.Replace("\r\n", "\n").Replace('\r', '\n'))
+        {
+            if (ch == '\n') sb.Append(Environment.NewLine);
+            else if (ch == '\t' || !char.IsControl(ch)) sb.Append(ch);
+            else sb.Append(ch == '\x1e' ? "<RS>" : $"<0x{(int)ch:X2}>");
+        }
+        return sb.ToString();
+    }
+
+    private void ShowIdDetails(IdDocument? id)
+    {
+        _copyDetailsButton.Visible = id != null;
+        _details.BeginUpdate();
+        _details.Items.Clear();
+        _details.Groups.Clear();
+        if (id != null)
+        {
+            _idTitle.Text = id.IsExpired ? $"{id.Title}  —  EXPIRED" : id.Title;
+            _idTitle.ForeColor = id.IsExpired ? Color.FromArgb(185, 28, 28) : SystemColors.ControlText;
+            var groups = new Dictionary<string, ListViewGroup>();
+            foreach (var f in id.Fields)
+            {
+                if (!groups.TryGetValue(f.Section, out var g))
+                {
+                    g = new ListViewGroup(f.Section, f.Section);
+                    groups[f.Section] = g;
+                    _details.Groups.Add(g);
+                }
+                var item = new ListViewItem([f.Label, f.Value], g) { ToolTipText = f.Code.Length > 0 ? $"AAMVA element {f.Code}" : "" };
+                if (f.Code == "DBA" && id.IsExpired) item.ForeColor = Color.FromArgb(185, 28, 28);
+                _details.Items.Add(item);
+            }
+            if (!_tabs.TabPages.Contains(_detailsPage)) _tabs.TabPages.Insert(0, _detailsPage);
+            _tabs.SelectedTab = _detailsPage;
+        }
+        else
+        {
+            _tabs.TabPages.Remove(_detailsPage);
+        }
+        _details.EndUpdate();
+    }
+
+    private void CopyDetails()
+    {
+        if (SelectedCode?.Id is { } id) CopyText(id.ToText());
+    }
+
+    private void CopyDetailValue()
+    {
+        if (_details.SelectedItems.Count > 0) CopyText(_details.SelectedItems[0].SubItems[1].Text);
     }
 
     // ---------------------------------------------------------------- actions
